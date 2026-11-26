@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="nb">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#203c32">
+  <title>Lindehavn</title>
+  <!-- Godot Engine is distributed under the MIT license. https://godotengine.org/license/ -->
+  <link rel="icon" href="data:image/svg+xml;base64,{{CREST}}">
+  <style>
+    * { box-sizing: border-box }
+    html, body, canvas { display: block; margin: 0; width: 100%; height: 100% }
+    body { overflow: hidden; background: #1a312a; color: #efe5c9 }
+    canvas { outline: none; touch-action: none }
+    #loading {
+      position: fixed; inset: 0; display: grid; place-content: center; justify-items: center;
+      padding: 2rem; text-align: center;
+      background: radial-gradient(ellipse at 50% 38%, #335043, #192d27 78%);
+      transition: opacity .25s ease-out;
+    }
+    #loading img { width: 64px; height: 72px; margin-bottom: 14px }
+    h1 { margin: 0 0 22px; font: 500 clamp(3rem, 9vw, 5rem)/1 Georgia, serif; letter-spacing: -.045em }
+    progress { width: 166px; height: 3px; border: 0; appearance: none; color: #d9b875; background: #506153 }
+    progress::-webkit-progress-bar { background: #506153 }
+    progress::-webkit-progress-value { background: #d9b875; transition: width .25s }
+    progress::-moz-progress-bar { background: #d9b875 }
+    #status, noscript { margin: 14px 0 0; max-width: 34em; font: 14px/1.55 system-ui, sans-serif; color: #e7d8b6 }
+    noscript { position: fixed; bottom: 12%; left: 15%; right: 15%; text-align: center; max-width: none }
+  </style>
+</head>
+<body>
+  <canvas id="canvas" aria-label="Lindehavn, en bysimulator i middelalderen" tabindex="0"></canvas>
+  <main id="loading">
+    <img alt="" src="data:image/svg+xml;base64,{{CREST}}">
+    <h1>Lindehavn</h1>
+    <progress id="progress" aria-label="Laster spillet" value="0" max="100"></progress>
+    <p id="status" role="status">Laster landsbyen …</p>
+  </main>
+  <noscript>Aktiver JavaScript for å spille Lindehavn.</noscript>
+  {{ASSETS}}
+  {{ENGINE}}
+  <script>
+    'use strict';
+    const loading = document.getElementById('loading');
+    const status = document.getElementById('status');
+    const progress = document.getElementById('progress');
+    let finished = false;
+
+    function report(message) {
+      if (finished) return;
+      progress.hidden = true;
+      status.textContent = 'Lindehavn kunne ikke starte. ' + message;
+    }
+
+    function moveProgress(amount, message) {
+      progress.value = amount;
+      if (message) status.textContent = message;
+    }
+
+    async function unpack(id) {
+      const asset = document.getElementById(id);
+      const text = asset.textContent.trim();
+      asset.remove();
+      let bytes;
+      if (typeof Uint8Array.fromBase64 === 'function') {
+        bytes = Uint8Array.fromBase64(text);
+      } else {
+        const binary = atob(text);
+        bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < bytes.length; i++) bytes[i] = binary.charCodeAt(i);
+      }
+      const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+      return new Response(stream).arrayBuffer();
+    }
+
+    async function launch() {
+      const missing = Engine.getMissingFeatures({threads: false});
+      if (missing.length) {
+        if (missing.some(item => item.includes('WebGL'))) {
+          throw new Error('Aktiver maskinvareakselerasjon og WebGL 2 i nettleseren.');
+        }
+        throw new Error('Bruk en oppdatert nettleser. ' + missing.join(', '));
+      }
+      const engine = new Engine({
+        executable: 'index', canvas: document.getElementById('canvas'),
+        canvasResizePolicy: 2, focusCanvas: true, locale: 'nb_NO',
+        persistentPaths: ['/userfs']
+      });
+      {{START}}
+      finished = true;
+      document.documentElement.dataset.game = 'ready';
+      loading.style.opacity = '0';
+      setTimeout(() => loading.remove(), 260);
+      document.getElementById('canvas').focus();
+    }
+
+    window.addEventListener('error', event => report(event.message));
+    window.addEventListener('unhandledrejection', event => report(String(event.reason)));
+    launch().catch(error => { console.error(error); report(error.message || String(error)); });
+  </script>
+</body>
+</html>
